@@ -1,0 +1,8 @@
+--- a/app_pojavlauncher/src/main/AndroidManifest.xml
++++ b/app_pojavlauncher/src/main/AndroidManifest.xml
+@@ -138,6 +138,7 @@
+     <queries>
+         <package android:name="net.kdt.pojavlaunch.ffmpeg"/>
++        <package android:name="git.mojo.ffmpeg"/>
+         <package android:name="git.mojo.zink"/>
+         <package android:name="git.mojo.mesa"/>
