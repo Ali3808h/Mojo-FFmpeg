@@ -1,6 +1,8 @@
 name: Build Mojo Pojav bundled FFmpeg
 
 on:
+  push:
+    branches: [feature/internal-plugin-manager]
   workflow_dispatch:
 
 permissions:
