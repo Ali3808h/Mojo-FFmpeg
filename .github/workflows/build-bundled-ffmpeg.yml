@@ -1,0 +1,121 @@
+name: Build Mojo Pojav bundled FFmpeg
+
+on:
+  push:
+    branches: [feature/internal-plugin-manager]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v6
+
+      - name: Checkout the exact Pojav Legacy source used by this launcher
+        uses: actions/checkout@v6
+        with:
+          repository: TeamPojavLauncher/PojavLauncher
+          ref: 917a02655d8e9e6a33ea2093f41767d883107711
+          path: launcher
+          submodules: recursive
+
+      - name: Add Mojo FFmpeg to Android package visibility
+        working-directory: launcher
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("app_pojavlauncher/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          old = '        <package android:name="net.kdt.pojavlaunch.ffmpeg"/>'
+          new = '        <package android:name="git.mojo.ffmpeg"/>'
+
+          if new in text:
+              print("Mojo FFmpeg package visibility is already present.")
+          elif old in text:
+              text = text.replace(old, old + "\n" + new, 1)
+              manifest.write_text(text, encoding="utf-8")
+              print("Added git.mojo.ffmpeg to <queries>.")
+          else:
+              raise SystemExit("Expected FFmpeg package entry was not found; refusing to patch an unexpected source tree.")
+
+          java = Path("app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/plugins/LibraryPlugin.java").read_text(encoding="utf-8")
+          if 'ID_FFMPEG_PLUGIN = "git.mojo.ffmpeg"' not in java:
+              raise SystemExit("This source does not look for git.mojo.ffmpeg; refusing to build a mismatched launcher.")
+          print("Verified launcher lookup ID: git.mojo.ffmpeg")
+          PY
+
+      - name: Apply bundled FFmpeg changes
+        working-directory: launcher
+        run: |
+          git apply ../patches/bundled-ffmpeg.patch
+          mkdir -p app_pojavlauncher/src/main/jniLibs
+          cp -r ../app/src/main/jniLibs/. app_pojavlauncher/src/main/jniLibs/
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1'
+
+      - name: Get LTW AAR (optional, same as upstream CI)
+        uses: dawidd6/action-download-artifact@v6
+        continue-on-error: true
+        with:
+          repo: MojoLauncher/LTW
+          workflow: android.yml
+          workflow_conclusion: success
+          name: output-aar
+          path: launcher/app_pojavlauncher/libs
+
+      - name: Get Mesa AAR (optional, same as upstream CI)
+        uses: dawidd6/action-download-artifact@v6
+        continue-on-error: true
+        with:
+          github_token: ${{ secrets.MESA_ACTIONS }}
+          repo: MojoLauncher/mesa-unified2
+          workflow: android.yml
+          workflow_conclusion: success
+          branch: mojo/26.2
+          name: mesa-aar
+          path: launcher/app_pojavlauncher/libs
+
+      - name: Set up Gradle 8.14.3
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build full debug launcher APK
+        working-directory: launcher
+        shell: bash
+        run: |
+          mkdir -p out
+          gradle :app_pojavlauncher:assembleFullDebug
+          cp app_pojavlauncher/build/outputs/apk/full/debug/app_pojavlauncher-full-debug.apk out/PojavLegacy-MojoFFmpeg-debug.apk
+          sha256sum out/PojavLegacy-MojoFFmpeg-debug.apk > out/PojavLegacy-MojoFFmpeg-debug.apk.sha256
+
+      - name: Verify FFmpeg is inside the APK
+        working-directory: launcher
+        run: unzip -l out/*.apk | grep 'lib/arm64-v8a/libffmpeg.so'
+
+      - name: Upload patched launcher APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mojo-pojav-bundled-ffmpeg-debug
+          path: |
+            launcher/out/PojavLegacy-MojoFFmpeg-debug.apk
+            launcher/out/PojavLegacy-MojoFFmpeg-debug.apk.sha256
+          if-no-files-found: error

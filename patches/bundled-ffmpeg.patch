@@ -1,0 +1,35 @@
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java
+index 605a01394..80bbb59b1 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java
+@@ -79,7 +79,7 @@ public class MainMenuFragment extends Fragment {
+                 ExtraCore.setValue(ExtraConstants.LAUNCH_GAME, true);
+             })
+             .show();
+-        } else if (GameRunner.hasReplay(gamedir) && GameRunner.hasFfmpeg(requireContext())) {
++        } else if (GameRunner.hasReplay(gamedir) && !GameRunner.hasFfmpeg(requireContext())) {
+           new AlertDialog.Builder(requireContext())
+             .setTitle(R.string.no_ffmpeg_title)
+             .setMessage(R.string.no_ffmpeg_message)
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/plugins/LibraryPlugin.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/plugins/LibraryPlugin.java
+index 269ece9cf..32b854ab5 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/plugins/LibraryPlugin.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/plugins/LibraryPlugin.java
+@@ -26,6 +26,17 @@ public class LibraryPlugin {
+     }
+     public static LibraryPlugin discoverPlugin(Context ctx, String appId){
+ 
++        // Bundled FFmpeg first, external plugin as fallback
++        if (ID_FFMPEG_PLUGIN.equals(appId)) {
++            LibraryPlugin bundled = new LibraryPlugin(appId, ctx.getApplicationInfo().nativeLibraryDir);
++            if (bundled.checkLibraries("libffmpeg.so")
++                    && (bundled.checkLibraries("libavcodec.so", "libavformat.so", "libavutil.so",
++                            "libavfilter.so", "libavdevice.so", "libswscale.so", "libswresample.so")
++                    || bundled.checkLibraries("libavcodec_neon.so", "libavformat_neon.so", "libavutil_neon.so",
++                            "libavfilter_neon.so", "libavdevice_neon.so", "libswscale_neon.so", "libswresample_neon.so")))
++                return bundled;
++        }
++
+         String libraryPath;
+         try {
+             PackageInfo pluginPackage = ctx.getPackageManager().getPackageInfo(appId, PackageManager.GET_SHARED_LIBRARY_FILES);
